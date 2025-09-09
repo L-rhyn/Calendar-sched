@@ -1,0 +1,468 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0">
+    <title>Community Event Calendar</title>
+    <script src="https://cdn.tailwindcss.com"></script>
+    <link rel="preconnect" href="https://fonts.googleapis.com">
+    <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+    <link href="https://fonts.googleapis.com/css2?family=Inter:wght@400;500;600;700&display=swap" rel="stylesheet">
+    <style>
+        body {
+            font-family: 'Inter', sans-serif;
+            background-color: #f3f4f6;
+        }
+        .calendar-grid {
+            display: grid;
+            grid-template-columns: repeat(7, 1fr);
+            gap: 1px;
+            border: 1px solid #e5e7eb;
+            background-color: #e5e7eb;
+        }
+        .day-cell {
+            min-height: 120px;
+            background-color: #ffffff;
+            padding: 8px;
+            position: relative;
+            transition: background-color 0.2s;
+        }
+        .day-cell:hover {
+            background-color: #f9fafb;
+        }
+        .day-name {
+            background-color: #f9fafb;
+            font-weight: 600;
+            text-align: center;
+            padding: 12px 0;
+        }
+        .modal {
+            display: none;
+            position: fixed;
+            z-index: 1000;
+            left: 0;
+            top: 0;
+            width: 100%;
+            height: 100%;
+            overflow: auto;
+            background-color: rgba(0,0,0,0.4);
+            justify-content: center;
+            align-items: center;
+        }
+    </style>
+</head>
+<body class="bg-gray-100 p-4 sm:p-8">
+
+    <div id="app" class="max-w-6xl mx-auto bg-white rounded-2xl shadow-xl overflow-hidden p-6 sm:p-10">
+
+        <h1 class="text-3xl sm:text-4xl font-bold text-center text-gray-800 mb-2">CIT Event Calendar</h1>
+        <p class="text-center text-gray-500 mb-6">Create and view events with others</p>
+
+        <div id="status-message" class="text-center text-sm text-gray-500 mb-4 hidden"></div>
+
+        <div class="flex flex-col sm:flex-row items-center justify-between mb-6">
+            <div class="flex items-center space-x-4 mb-4 sm:mb-0">
+                <button id="prevMonth" class="p-2 rounded-full hover:bg-gray-200 transition-colors">
+                    <svg class="w-6 h-6 text-gray-600" fill="none" stroke="currentColor" viewBox="0 0 24 24" xmlns="http://www.w3.org/2000/svg"><path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M15 19l-7-7 7-7"></path></svg>
+                </button>
+                <h2 id="currentMonth" class="text-2xl font-bold text-gray-700"></h2>
+                <button id="nextMonth" class="p-2 rounded-full hover:bg-gray-200 transition-colors">
+                    <svg class="w-6 h-6 text-gray-600" fill="none" stroke="currentColor" viewBox="0 0 24 24" xmlns="http://www.w3.org/2000/svg"><path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M9 5l7 7-7 7"></path></svg>
+                </button>
+            </div>
+            <button id="createEventBtn" class="bg-indigo-600 hover:bg-indigo-700 text-white font-semibold py-2 px-6 rounded-full shadow-md transition-all duration-300 transform hover:scale-105">
+                + Add Event
+            </button>
+        </div>
+
+        <div id="calendarGrid" class="calendar-grid rounded-lg shadow-md overflow-hidden">
+            <!-- Day names and calendar days will be rendered here by JavaScript -->
+        </div>
+
+        <div id="userIdDisplay" class="mt-6 text-center text-sm text-gray-400">Temporary User ID: Loading...</div>
+
+    </div>
+
+    <!-- Create/Edit Event Modal -->
+    <div id="eventModal" class="modal">
+        <div class="bg-white rounded-xl shadow-2xl p-6 w-full max-w-lg mx-4 transform transition-all sm:my-8 sm:align-middle sm:max-w-lg sm:w-full">
+            <h3 id="modalTitle" class="text-2xl font-bold text-gray-800 mb-4 text-center">Add New Event</h3>
+            <form id="eventForm" class="space-y-4">
+                <div id="eventsContainer" class="space-y-6">
+                    <!-- Event fields will be dynamically added here -->
+                </div>
+                
+                <button type="button" id="addAnotherEventBtn" class="w-full text-center bg-gray-200 hover:bg-gray-300 text-gray-800 font-semibold py-2 px-6 rounded-full shadow-md transition-all duration-300">
+                    + Add Another Event
+                </button>
+
+                <div class="flex items-center justify-between pt-4">
+                    <button type="submit" id="saveEventBtn" class="bg-indigo-600 hover:bg-indigo-700 text-white font-semibold py-2 px-6 rounded-full shadow-md transition-all duration-300 transform hover:scale-105">
+                        Save Event
+                    </button>
+                    <button type="button" id="cancelBtn" class="bg-gray-300 hover:bg-gray-400 text-gray-800 font-semibold py-2 px-6 rounded-full shadow-md transition-all duration-300">
+                        Cancel
+                    </button>
+                </div>
+            </form>
+            <button id="deleteEventBtn" class="mt-4 w-full bg-red-500 hover:bg-red-600 text-white font-semibold py-2 px-6 rounded-full shadow-md transition-all duration-300 transform hover:scale-105 hidden">
+                Delete Event
+            </button>
+        </div>
+    </div>
+
+    <!-- Confirmation Modal -->
+    <div id="confirmModal" class="modal">
+        <div class="bg-white rounded-xl shadow-2xl p-6 w-full max-w-md mx-4 text-center">
+            <h3 class="text-xl font-bold text-gray-800 mb-4">Are you sure?</h3>
+            <p id="confirmMessage" class="text-gray-600 mb-6">Do you really want to delete this event?</p>
+            <div class="flex justify-around space-x-4">
+                <button id="confirmDeleteBtn" class="bg-red-500 hover:bg-red-600 text-white font-semibold py-2 px-6 rounded-full transition-all duration-300">
+                    Delete
+                </button>
+                <button id="confirmCancelBtn" class="bg-gray-300 hover:bg-gray-400 text-gray-800 font-semibold py-2 px-6 rounded-full transition-all duration-300">
+                    Cancel
+                </button>
+            </div>
+        </div>
+    </div>
+
+    <!-- Firebase -->
+    <script type="module">
+        import { initializeApp } from "https://www.gstatic.com/firebasejs/11.6.1/firebase-app.js";
+        import { getAuth, signInAnonymously, onAuthStateChanged } from "https://www.gstatic.com/firebasejs/11.6.1/firebase-auth.js";
+        import { getFirestore, doc, addDoc, setDoc, updateDoc, deleteDoc, onSnapshot, collection, query, setLogLevel } from "https://www.gstatic.com/firebasejs/11.6.1/firebase-firestore.js";
+
+        // Firebase configuration and initialization for GitHub Pages
+        const firebaseConfig = {
+            apiKey: "AIzaSyDCRT5OxfwUD25pS6igy8v3xYlaGmMXK_0",
+            authDomain: "event-calendar-prototype-b11b6.firebaseapp.com",
+            projectId: "event-calendar-prototype-b11b6",
+            storageBucket: "event-calendar-prototype-b11b6.firebasestorage.app",
+            messagingSenderId: "532386656284",
+            appId: "1:532386656284:web:fd4533fb0f54b198752fd9",
+            measurementId: "G-J10NDCD212"
+        };
+
+        const app = initializeApp(firebaseConfig);
+        const db = getFirestore(app);
+        const auth = getAuth(app);
+        setLogLevel('debug'); // Enable Firestore debug logging
+
+        let userId;
+        let events = {};
+        let currentMonth = new Date();
+        let selectedDay = null;
+        let editingEvent = null;
+
+        // Permanent ID for the public calendar
+        const appId = "cit-community-calendar"; 
+
+        // UI elements
+        const calendarGridEl = document.getElementById('calendarGrid');
+        const currentMonthEl = document.getElementById('currentMonth');
+        const prevMonthBtn = document.getElementById('prevMonth');
+        const nextMonthBtn = document.getElementById('nextMonth');
+        const createEventBtn = document.getElementById('createEventBtn');
+        const eventModal = document.getElementById('eventModal');
+        const eventForm = document.getElementById('eventForm');
+        const modalTitle = document.getElementById('modalTitle');
+        const deleteEventBtn = document.getElementById('deleteEventBtn');
+        const saveEventBtn = document.getElementById('saveEventBtn');
+        const cancelBtn = document.getElementById('cancelBtn');
+        const addAnotherEventBtn = document.getElementById('addAnotherEventBtn');
+        const eventsContainer = document.getElementById('eventsContainer');
+        const confirmModal = document.getElementById('confirmModal');
+        const confirmDeleteBtn = document.getElementById('confirmDeleteBtn');
+        const confirmCancelBtn = document.getElementById('confirmCancelBtn');
+        const statusMessageEl = document.getElementById('status-message');
+        const userIdDisplayEl = document.getElementById('userIdDisplay');
+
+        // Functions for UI and Data Management
+        const showStatus = (message, isError = false) => {
+            statusMessageEl.textContent = message;
+            statusMessageEl.classList.remove('hidden', 'text-gray-500', 'text-red-500');
+            statusMessageEl.classList.add(isError ? 'text-red-500' : 'text-gray-500');
+        };
+
+        const showModal = (modal) => {
+            modal.style.display = 'flex';
+            setTimeout(() => {
+                modal.classList.add('opacity-100');
+            }, 10);
+        };
+
+        const hideModal = (modal) => {
+            modal.classList.remove('opacity-100');
+            setTimeout(() => {
+                modal.style.display = 'none';
+            }, 300);
+        };
+
+        const createEventFormRow = (eventData = {}) => {
+            const row = document.createElement('div');
+            row.className = 'event-row p-4 border border-gray-200 rounded-md';
+            row.innerHTML = `
+                <div>
+                    <label for="eventTitle" class="block text-sm font-medium text-gray-700">Event Title</label>
+                    <input type="text" name="eventTitle" class="mt-1 block w-full rounded-md border-gray-300 shadow-sm focus:border-indigo-500 focus:ring focus:ring-indigo-500 focus:ring-opacity-50 p-2" required value="${eventData.title || ''}">
+                </div>
+                <div>
+                    <label for="eventDate" class="block text-sm font-medium text-gray-700">Date</label>
+                    <input type="date" name="eventDate" class="mt-1 block w-full rounded-md border-gray-300 shadow-sm focus:border-indigo-500 focus:ring focus:ring-indigo-500 focus:ring-opacity-50 p-2" required value="${eventData.date || ''}">
+                </div>
+                <div>
+                    <label for="eventTime" class="block text-sm font-medium text-gray-700">Time (Optional)</label>
+                    <input type="time" name="eventTime" class="mt-1 block w-full rounded-md border-gray-300 shadow-sm focus:border-indigo-500 focus:ring focus:ring-indigo-500 focus:ring-opacity-50 p-2" value="${eventData.time || ''}">
+                </div>
+                <div>
+                    <label for="eventDescription" class="block text-sm font-medium text-gray-700">Description</label>
+                    <textarea name="eventDescription" rows="3" class="mt-1 block w-full rounded-md border-gray-300 shadow-sm focus:border-indigo-500 focus:ring focus:ring-indigo-500 focus:ring-opacity-50 p-2">${eventData.description || ''}</textarea>
+                </div>
+            `;
+            return row;
+        };
+
+        const resetEventModal = () => {
+            eventsContainer.innerHTML = '';
+            eventsContainer.appendChild(createEventFormRow({ date: new Date(currentMonth.getFullYear(), currentMonth.getMonth(), selectedDay).toISOString().split('T')[0] }));
+            modalTitle.textContent = 'Add New Event';
+            deleteEventBtn.classList.add('hidden');
+            addAnotherEventBtn.classList.remove('hidden');
+            saveEventBtn.textContent = 'Save Events';
+            editingEvent = null;
+        };
+
+        const renderCalendar = () => {
+            const startDay = new Date(currentMonth.getFullYear(), currentMonth.getMonth(), 1).getDay();
+            const endDate = new Date(currentMonth.getFullYear(), currentMonth.getMonth() + 1, 0).getDate();
+            const today = new Date();
+            currentMonthEl.textContent = currentMonth.toLocaleDateString('en-US', { month: 'long', year: 'numeric' });
+            calendarGridEl.innerHTML = '';
+
+            // Day names
+            const dayNames = ['Sun', 'Mon', 'Tue', 'Wed', 'Thu', 'Fri', 'Sat'];
+            dayNames.forEach(name => {
+                const dayNameEl = document.createElement('div');
+                dayNameEl.className = 'day-name';
+                dayNameEl.textContent = name;
+                calendarGridEl.appendChild(dayNameEl);
+            });
+
+            // Add empty cells for the start of the month
+            for (let i = 0; i < startDay; i++) {
+                const emptyCell = document.createElement('div');
+                emptyCell.className = 'day-cell bg-gray-50';
+                calendarGridEl.appendChild(emptyCell);
+            }
+
+            // Add day cells
+            for (let i = 1; i <= endDate; i++) {
+                const dayCell = document.createElement('div');
+                dayCell.className = 'day-cell flex flex-col items-start cursor-pointer transition-colors duration-200';
+                dayCell.dataset.day = i;
+
+                const dayDate = new Date(currentMonth.getFullYear(), currentMonth.getMonth(), i);
+                if (dayDate.toDateString() === today.toDateString()) {
+                    dayCell.classList.add('border-2', 'border-indigo-500');
+                }
+
+                const dayNumber = document.createElement('span');
+                dayNumber.textContent = i;
+                dayNumber.className = 'text-sm font-semibold text-gray-800 mb-1';
+                dayCell.appendChild(dayNumber);
+
+                // Add click listener to open modal for adding event
+                dayCell.addEventListener('click', () => {
+                    selectedDay = i;
+                    resetEventModal();
+                    document.querySelector('#eventsContainer input[name="eventDate"]').value = dayDate.toISOString().split('T')[0];
+                    showModal(eventModal);
+                });
+
+                // Add events to the day cell
+                const dayKey = dayDate.toISOString().split('T')[0];
+                const dayEvents = events[dayKey] || [];
+                dayEvents.sort((a, b) => {
+                    const timeA = a.time || '00:00';
+                    const timeB = b.time || '00:00';
+                    return timeA.localeCompare(timeB);
+                });
+
+                dayEvents.forEach(event => {
+                    const eventEl = document.createElement('div');
+                    eventEl.className = 'w-full text-xs bg-indigo-100 text-indigo-800 rounded-md p-1 truncate mb-1 border border-indigo-200 cursor-pointer hover:bg-indigo-200';
+                    eventEl.textContent = `${event.time ? event.time + ' - ' : ''}${event.title}`;
+                    eventEl.title = `${event.title}\n${event.description || ''}`;
+
+                    eventEl.addEventListener('click', (e) => {
+                        e.stopPropagation();
+                        editingEvent = event;
+                        eventsContainer.innerHTML = '';
+                        eventsContainer.appendChild(createEventFormRow(event));
+                        modalTitle.textContent = 'Edit Event';
+                        saveEventBtn.textContent = 'Save Changes';
+                        deleteEventBtn.classList.remove('hidden');
+                        addAnotherEventBtn.classList.add('hidden');
+                        showModal(eventModal);
+                    });
+
+                    dayCell.appendChild(eventEl);
+                });
+
+                calendarGridEl.appendChild(dayCell);
+            }
+        };
+
+        const setupFirestoreListener = () => {
+            if (!userId) {
+                console.error("User ID not available, cannot set up Firestore listener.");
+                return;
+            }
+            // Use a public collection path for a shared, permanent calendar
+            const eventsRef = collection(db, `artifacts/${appId}/public/data/activities`);
+            const q = query(eventsRef);
+
+            onSnapshot(q, (querySnapshot) => {
+                events = {}; // Reset events object
+                querySnapshot.forEach((doc) => {
+                    const event = { id: doc.id, ...doc.data() };
+                    const dateKey = event.date;
+                    if (!events[dateKey]) {
+                        events[dateKey] = [];
+                    }
+                    events[dateKey].push(event);
+                });
+                renderCalendar();
+                showStatus('Events synced successfully.');
+            }, (error) => {
+                console.error("Error fetching events:", error);
+                showStatus(`Error syncing events: ${error.message}`, true);
+            });
+        };
+
+        // Event Handlers
+        eventForm.addEventListener('submit', async (e) => {
+            e.preventDefault();
+            
+            if (editingEvent) {
+                // Handle single event edit
+                const eventData = {
+                    title: document.querySelector('input[name="eventTitle"]').value,
+                    date: document.querySelector('input[name="eventDate"]').value,
+                    time: document.querySelector('input[name="eventTime"]').value,
+                    description: document.querySelector('textarea[name="eventDescription"]').value
+                };
+
+                try {
+                    const eventDocRef = doc(db, `artifacts/${appId}/public/data/activities`, editingEvent.id);
+                    await updateDoc(eventDocRef, eventData);
+                    showStatus('Event updated successfully!');
+                } catch (e) {
+                    console.error("Error updating event: ", e);
+                    showStatus(`Error updating event: ${e.message}`, true);
+                }
+
+            } else {
+                // Handle multiple events add
+                const eventPromises = [];
+                const eventRows = eventsContainer.querySelectorAll('.event-row');
+
+                eventRows.forEach(row => {
+                    const eventData = {
+                        title: row.querySelector('input[name="eventTitle"]').value,
+                        date: row.querySelector('input[name="eventDate"]').value,
+                        time: row.querySelector('input[name="eventTime"]').value,
+                        description: row.querySelector('textarea[name="eventDescription"]').value
+                    };
+                    eventPromises.push(addDoc(collection(db, `artifacts/${appId}/public/data/activities`), eventData));
+                });
+
+                try {
+                    await Promise.all(eventPromises);
+                    showStatus('Events added successfully!');
+                } catch (e) {
+                    console.error("Error adding events: ", e);
+                    showStatus(`Error adding events: ${e.message}`, true);
+                }
+            }
+
+            hideModal(eventModal);
+        });
+
+        addAnotherEventBtn.addEventListener('click', () => {
+            eventsContainer.appendChild(createEventFormRow());
+        });
+
+        deleteEventBtn.addEventListener('click', () => {
+            if (editingEvent) {
+                document.getElementById('confirmMessage').textContent = `Are you sure you want to delete "${editingEvent.title}"?`;
+                hideModal(eventModal);
+                showModal(confirmModal);
+            }
+        });
+
+        confirmDeleteBtn.addEventListener('click', async () => {
+            try {
+                const eventDocRef = doc(db, `artifacts/${appId}/public/data/activities`, editingEvent.id);
+                await deleteDoc(eventDocRef);
+                showStatus('Event deleted successfully!');
+                hideModal(confirmModal);
+                editingEvent = null;
+            } catch (e) {
+                console.error("Error deleting event: ", e);
+                showStatus(`Error deleting event: ${e.message}`, true);
+                hideModal(confirmModal);
+            }
+        });
+
+        confirmCancelBtn.addEventListener('click', () => {
+            hideModal(confirmModal);
+            if (editingEvent) {
+                // Return to the edit modal
+                showModal(eventModal);
+            } else {
+                // Return to the new event modal with the cleared form
+                resetEventModal();
+                showModal(eventModal);
+            }
+        });
+
+        cancelBtn.addEventListener('click', () => {
+            hideModal(eventModal);
+        });
+
+        prevMonthBtn.addEventListener('click', () => {
+            currentMonth.setMonth(currentMonth.getMonth() - 1);
+            renderCalendar();
+        });
+
+        nextMonthBtn.addEventListener('click', () => {
+            currentMonth.setMonth(currentMonth.getMonth() + 1);
+            renderCalendar();
+        });
+
+        createEventBtn.addEventListener('click', () => {
+            selectedDay = currentMonth.getDate(); // Set today's date as the default
+            resetEventModal();
+            showModal(eventModal);
+        });
+
+        // Initialize Firebase and render the calendar on page load
+        const initializeFirebase = async () => {
+            try {
+                const userCredential = await signInAnonymously(auth);
+                userId = userCredential.user.uid;
+                userIdDisplayEl.textContent = `Temporary User ID: ${userId}`;
+                setupFirestoreListener();
+            } catch (error) {
+                console.error("Error with Firebase Authentication:", error);
+                showStatus(`Error with authentication: ${error.message}`, true);
+                userIdDisplayEl.textContent = "Authentication failed.";
+            }
+        };
+
+        window.onload = initializeFirebase;
+    </script>
+</body>
+</html>
